@@ -4,5 +4,6 @@ out/
 .env
 .env.local
 data/db.json
+*.tsbuildinfo
 public/uploads/*
 !public/uploads/.gitkeep
