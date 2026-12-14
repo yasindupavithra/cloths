@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --ink: #141413;
+  --muted: #66635e;
+  --accent: #c85a32;
+  --accent-dark: #a64623;
+  --border: #e7e4dc;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-editorial {
+  font-family: "Georgia", "Times New Roman", serif;
+}
