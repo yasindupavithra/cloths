@@ -157,6 +157,7 @@ CRITICAL RULES:
 
         const isVertexExpressKey = geminiKey.startsWith("AQ.");
         const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"];
+        let lastAiError = "";
         for (const model of models) {
           try {
             const endpoint = isVertexExpressKey
@@ -201,11 +202,26 @@ CRITICAL RULES:
                   hasRealAiKey: true,
                 });
               }
+              lastAiError = `${model}: no image returned`;
+            } else {
+              const errTxt = await geminiRes.text();
+              lastAiError = `${model} HTTP ${geminiRes.status}: ${errTxt.slice(0, 180)}`;
             }
           } catch (aiErr) {
+            lastAiError = `${model}: ${aiErr instanceof Error ? aiErr.message : "network error"}`;
             console.warn(`Gemini model ${model} failed, trying fallback:`, aiErr);
           }
         }
+        return NextResponse.json({
+          mode: "pose-locked-composite",
+          generatedImageDataUrl: null,
+          fitReport,
+          productTitle: product.title,
+          size: sizeSpec.size,
+          hasRealAiKey: true,
+          aiError: lastAiError,
+          note: `AI key detected, but Gemini returned an error (${lastAiError}). Falling back to Pose-Locked Cutout preview.`,
+        });
       }
     }
 
