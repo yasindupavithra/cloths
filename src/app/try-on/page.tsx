@@ -100,6 +100,9 @@ function TryOnStudioContent() {
   const [uploadedPhoto, setUploadedPhoto] = useState<string | null>(null);
 
   // Visual overlays & fine-tuning
+  const [mirrorMode, setMirrorMode] = useState<"auto-dress" | "live-ar">("auto-dress");
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const autoTriggeredRef = useRef(false);
   const [showHeatmap, setShowHeatmap] = useState(true);
   const [showSkeleton, setShowSkeleton] = useState(false);
   const [fineScale, setFineScale] = useState(1.0);
@@ -375,16 +378,28 @@ function TryOnStudioContent() {
         topY += fineYOffset * 2;
       }
 
-      // 3. Draw transparent garment cutout with realistic drop shadow & lighting blend
-      ctx.save();
-      ctx.translate(cx, topY + targetH / 2);
-      ctx.rotate(angleRad);
-      ctx.globalAlpha = garmentOpacity;
-      ctx.shadowColor = "rgba(0, 0, 0, 0.34)";
-      ctx.shadowBlur = 22;
-      ctx.shadowOffsetY = 10;
-      ctx.drawImage(cutout.canvas, -targetW / 2, -targetH / 2, targetW, targetH);
-      ctx.restore();
+      // 3. Draw transparent garment cutout ONLY in Live AR mode (in Auto-Dress mode we show clean pose scanner before real AI dressing)
+      if (mirrorMode === "live-ar" || !cameraActive) {
+        ctx.save();
+        ctx.translate(cx, topY + targetH / 2);
+        ctx.rotate(angleRad);
+        ctx.globalAlpha = garmentOpacity;
+        ctx.shadowColor = "rgba(0, 0, 0, 0.34)";
+        ctx.shadowBlur = 22;
+        ctx.shadowOffsetY = 10;
+        ctx.drawImage(cutout.canvas, -targetW / 2, -targetH / 2, targetW, targetH);
+        ctx.restore();
+      } else {
+        // Clean Magic Mirror target frame in Auto-Dress mode
+        ctx.save();
+        ctx.strokeStyle =
+          pose && pose.confidence >= 0.55 ? "rgba(16, 185, 129, 0.9)" : "rgba(255, 255, 255, 0.55)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([12, 8]);
+        ctx.strokeRect(width * 0.14, height * 0.08, width * 0.72, height * 0.84);
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
 
       // 4. Optional Live AI Skeleton HUD
       if (showSkeleton && pose && pose.confidence > 0.35) {
@@ -511,7 +526,18 @@ function TryOnStudioContent() {
         ctx.restore();
       }
     },
-    [product, measurementFitRatio, fineScale, fineYOffset, garmentOpacity, showSkeleton, showHeatmap, fitReport]
+    [
+      product,
+      measurementFitRatio,
+      fineScale,
+      fineYOffset,
+      garmentOpacity,
+      showSkeleton,
+      showHeatmap,
+      fitReport,
+      mirrorMode,
+      cameraActive,
+    ]
   );
 
   // Extract & EMA-smooth 33-point MediaPipe landmarks into canvas pixel coordinates
@@ -644,6 +670,8 @@ function TryOnStudioContent() {
     setCameraError("");
     setUploadedPhoto(null);
     setAiResultImage(null);
+    setCountdown(null);
+    autoTriggeredRef.current = false;
     smoothedPoseRef.current = null;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -839,6 +867,36 @@ function TryOnStudioContent() {
     }
   };
 
+  // Hands-free Auto-Dress countdown when body is locked in front of camera
+  useEffect(() => {
+    if (
+      !cameraActive ||
+      mirrorMode !== "auto-dress" ||
+      aiResultImage ||
+      generating ||
+      autoTriggeredRef.current
+    ) {
+      return;
+    }
+    if (trackingConfidence < 55) {
+      setCountdown(null);
+      return;
+    }
+    if (countdown === null) {
+      setCountdown(3);
+      return;
+    }
+    if (countdown > 0) {
+      const t = setTimeout(() => setCountdown((c) => (c !== null ? c - 1 : null)), 900);
+      return () => clearTimeout(t);
+    }
+    if (countdown === 0) {
+      autoTriggeredRef.current = true;
+      setCountdown(null);
+      void handleGenerateAiTryOn();
+    }
+  }, [cameraActive, mirrorMode, trackingConfidence, countdown, aiResultImage, generating]);
+
   const handleAddToBag = () => {
     if (!product) return;
     addToCart({
@@ -946,16 +1004,41 @@ function TryOnStudioContent() {
                       }`}
                     />
                     {trackingConfidence >= 55
-                      ? `Body Locked (${trackingConfidence}%) · Size ${selectedSize}`
-                      : "Step back so shoulders & waist are visible"}
+                      ? mirrorMode === "auto-dress"
+                        ? `Body Locked (${trackingConfidence}%) · Hold Still for AI Dressing`
+                        : `Body Locked (${trackingConfidence}%) · Size ${selectedSize}`
+                      : "Stand in frame so shoulders & waist are visible"}
                   </div>
 
-                  {cutoutReady && (
-                    <div className="px-2.5 py-1 rounded-full bg-black/70 text-emerald-300 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
-                      Auto Cutout Active
-                    </div>
-                  )}
+                  <div className="px-2.5 py-1 rounded-full bg-black/70 text-emerald-300 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
+                    {mirrorMode === "auto-dress" ? "AI Auto-Dress" : "Live AR Cutout"}
+                  </div>
                 </div>
+
+                {/* Hands-Free Countdown Overlay */}
+                {countdown !== null && countdown > 0 && mirrorMode === "auto-dress" && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/25 pointer-events-none">
+                    <div className="w-24 h-24 rounded-full bg-[#C85A32]/90 text-white font-editorial text-5xl font-bold flex items-center justify-center shadow-2xl animate-pulse">
+                      {countdown}
+                    </div>
+                    <div className="mt-3 px-4 py-1.5 rounded-full bg-black/75 text-white text-xs font-semibold">
+                      Hold pose — AI will dress you in Size {selectedSize}...
+                    </div>
+                  </div>
+                )}
+
+                {generating && (
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/65 backdrop-blur-sm text-white p-6 text-center">
+                    <Sparkles className="w-10 h-10 text-amber-400 animate-spin mb-3" />
+                    <div className="font-editorial text-xl font-bold">
+                      AI is Fitting {product?.brandName} Size {selectedSize} on You...
+                    </div>
+                    <p className="text-xs text-white/75 mt-1 max-w-xs">
+                      Replacing current outfit, draping fabric to your exact measurements &amp;
+                      lighting.
+                    </p>
+                  </div>
+                )}
               </>
             ) : (
               <div className="text-center p-8 space-y-4 text-white/80 max-w-sm">
@@ -1039,6 +1122,44 @@ function TryOnStudioContent() {
 
           {/* Mirror Controls */}
           <div className="rounded-2xl bg-white border border-[#E7E4DC] p-4 space-y-4">
+            {/* Mode Switcher: Hands-Free AI Auto-Dress vs Live AR Cutout */}
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#F0EDE6]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#66635E]">
+                Mirror Mode
+              </span>
+              <div className="inline-flex rounded-full border border-[#D8D4C9] p-0.5 bg-[#FAF9F6] text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMirrorMode("auto-dress");
+                    autoTriggeredRef.current = false;
+                    setCountdown(null);
+                  }}
+                  className={`px-3 py-1 rounded-full transition-colors ${
+                    mirrorMode === "auto-dress"
+                      ? "bg-[#C85A32] text-white"
+                      : "text-[#4A4742] hover:text-[#141413]"
+                  }`}
+                >
+                  AI Auto-Dress (Realistic)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMirrorMode("live-ar");
+                    setCountdown(null);
+                  }}
+                  className={`px-3 py-1 rounded-full transition-colors ${
+                    mirrorMode === "live-ar"
+                      ? "bg-[#141413] text-white"
+                      : "text-[#4A4742] hover:text-[#141413]"
+                  }`}
+                >
+                  Live AR Preview
+                </button>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               {!aiResultImage ? (
                 <>
@@ -1094,7 +1215,11 @@ function TryOnStudioContent() {
                 <>
                   <button
                     type="button"
-                    onClick={() => setAiResultImage(null)}
+                    onClick={() => {
+                      setAiResultImage(null);
+                      autoTriggeredRef.current = false;
+                      setCountdown(null);
+                    }}
                     className="px-5 py-2.5 rounded-full border border-[#141413] text-xs font-semibold flex items-center gap-1.5 hover:bg-[#141413] hover:text-white transition-colors"
                   >
                     <RotateCcw className="w-4 h-4" /> Back to Live Mirror
