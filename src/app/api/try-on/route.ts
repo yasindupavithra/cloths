@@ -155,18 +155,17 @@ CRITICAL RULES:
           parts.push({ inlineData: garmentInline });
         }
 
-        const isVertexExpressKey = geminiKey.startsWith("AQ.");
-        const models = ["gemini-2.5-flash-image", "gemini-2.0-flash-exp-image-generation"];
+        const models = [
+          "gemini-3.1-flash-image",
+          "gemini-3.1-flash-lite-image",
+          "gemini-2.5-flash-image",
+        ];
         let lastAiError = "";
         for (const model of models) {
           try {
-            const endpoint = isVertexExpressKey
-              ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent?key=${encodeURIComponent(
-                  geminiKey
-                )}`
-              : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-                  geminiKey
-                )}`;
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+              geminiKey
+            )}`;
             const geminiRes = await fetch(endpoint, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
