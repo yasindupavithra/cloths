@@ -975,7 +975,13 @@ function TryOnStudioContent() {
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
                   {aiMode === "gemini-generative"
                     ? "Gemini Photorealistic AI Try-On"
-                    : "33-Point Pose-Locked Cutout Fit-On"}
+                    : aiMode === "fashn-generative"
+                      ? "FASHN AI Photorealistic Try-On"
+                      : aiMode === "hf-leffa"
+                        ? "AI Dressed — Leffa Virtual Try-On"
+                        : aiMode === "hf-ootdiffusion"
+                          ? "AI Dressed — OOTDiffusion Try-On"
+                          : "33-Point Pose-Locked Cutout Fit-On"}
                 </div>
                 {fitReport && (
                   <div className="absolute bottom-4 left-4 right-4 p-4 rounded-2xl bg-black/80 backdrop-blur-md text-white flex items-center justify-between gap-3">
