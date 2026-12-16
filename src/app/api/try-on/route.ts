@@ -138,55 +138,35 @@ async function runHuggingFaceFreeTryOn(
 
   const errors: string[] = [];
 
-  // Engine A: Leffa (State-of-the-art Free Hugging Face Virtual Try-On)
-  try {
-    const host = "franciszzj-leffa.hf.space";
-    const [personPath, garmentPath] = await Promise.all([
-      uploadToGradioSpace(host, userImg, hfHeaders),
-      uploadToGradioSpace(host, garmentImg, hfHeaders),
-    ]);
-    const payload = [
-      { path: personPath, meta: { _type: "gradio.FileData" } },
-      { path: garmentPath, meta: { _type: "gradio.FileData" } },
-      true, // ref_acceleration for faster response
-      20, // step
-      2.5, // scale
-      42, // seed
-      isBottom ? "dress_code" : "viton_hd", // vt_model_type
-      isBottom ? "lower_body" : "upper_body", // vt_garment_type
-      false, // vt_repaint
-    ];
-    const result = await callGradioSpace(host, "leffa_predict_vt", payload, hfHeaders, 40000);
-    const outObj = result?.[0] as { url?: string; path?: string } | undefined;
-    const outUrl =
-      outObj?.url ||
-      (outObj?.path ? `https://${host}/gradio_api/file=${outObj.path}` : null);
-    if (outUrl) {
-      const dataUrl = await fetchImageAsDataUrl(outUrl, hfHeaders);
-      return { dataUrl, engine: "hf-leffa" };
-    }
-    errors.push("Leffa returned no output image");
-  } catch (e) {
-    errors.push(`Leffa: ${e instanceof Error ? e.message : "failed"}`);
-  }
-
-  // Engine B: OOTDiffusion (Backup Free Hugging Face Virtual Try-On)
+  // Engine A: OOTDiffusion (/process_hd for Upper-Body HD accuracy, /process_dc for Lower-Body)
   try {
     const host = "levihsu-ootdiffusion.hf.space";
     const [personPath, garmentPath] = await Promise.all([
       uploadToGradioSpace(host, userImg, hfHeaders),
       uploadToGradioSpace(host, garmentImg, hfHeaders),
     ]);
-    const payload = [
-      { path: personPath, meta: { _type: "gradio.FileData" } },
-      { path: garmentPath, meta: { _type: "gradio.FileData" } },
-      isBottom ? "Lower-body" : "Upper-body",
-      1, // n_samples
-      20, // n_steps
-      2.0, // image_scale
-      -1, // seed
-    ];
-    const result = await callGradioSpace(host, "process_dc", payload, hfHeaders, 40000);
+
+    const endpoint = isBottom ? "process_dc" : "process_hd";
+    const payload = isBottom
+      ? [
+          { path: personPath, meta: { _type: "gradio.FileData" } },
+          { path: garmentPath, meta: { _type: "gradio.FileData" } },
+          "Lower-body",
+          1, // n_samples
+          24, // n_steps
+          2.2, // image_scale
+          -1, // seed
+        ]
+      : [
+          { path: personPath, meta: { _type: "gradio.FileData" } },
+          { path: garmentPath, meta: { _type: "gradio.FileData" } },
+          1, // n_samples
+          24, // n_steps
+          2.2, // image_scale
+          -1, // seed
+        ];
+
+    const result = await callGradioSpace(host, endpoint, payload, hfHeaders, 45000);
     const gallery = result?.[0] as Array<{ image?: { url?: string; path?: string } }> | undefined;
     const first = gallery?.[0]?.image;
     const outUrl =

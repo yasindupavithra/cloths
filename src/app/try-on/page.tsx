@@ -812,23 +812,23 @@ function TryOnStudioContent() {
     setCameraError("");
 
     try {
-      // 1. Clean raw frame (without garment overlay) for Gemini AI
+      // 1. Clean raw frame at exact 768x1024 (3:4 VITON-HD native resolution)
       const rawCanvas = document.createElement("canvas");
-      rawCanvas.width = 720;
-      rawCanvas.height = 900;
+      rawCanvas.width = 768;
+      rawCanvas.height = 1024;
       const rawCtx = rawCanvas.getContext("2d")!;
       const source = cameraActive ? videoRef.current : uploadedImgRef.current;
       if (source) {
         const srcW = source instanceof HTMLVideoElement ? source.videoWidth || 640 : source.naturalWidth;
         const srcH = source instanceof HTMLVideoElement ? source.videoHeight || 480 : source.naturalHeight;
-        const scale = Math.max(720 / srcW, 900 / srcH);
+        const scale = Math.max(768 / srcW, 1024 / srcH);
         const drawW = srcW * scale;
         const drawH = srcH * scale;
-        const dx = (720 - drawW) / 2;
-        const dy = (900 - drawH) / 2;
+        const dx = (768 - drawW) / 2;
+        const dy = (1024 - drawH) / 2;
         if (cameraActive) {
           rawCtx.save();
-          rawCtx.translate(720, 0);
+          rawCtx.translate(768, 0);
           rawCtx.scale(-1, 1);
           rawCtx.drawImage(source, dx, dy, drawW, drawH);
           rawCtx.restore();
@@ -836,7 +836,7 @@ function TryOnStudioContent() {
           rawCtx.drawImage(source, dx, dy, drawW, drawH);
         }
       }
-      const rawPhotoDataUrl = rawCanvas.toDataURL("image/jpeg", 0.88);
+      const rawPhotoDataUrl = rawCanvas.toDataURL("image/jpeg", 0.92);
 
       // 2. High-precision pose-locked cutout composite from live canvas
       const compositeDataUrl = canvasRef.current
@@ -878,7 +878,7 @@ function TryOnStudioContent() {
     ) {
       return;
     }
-    if (trackingConfidence < 55) {
+    if (trackingConfidence < 72) {
       setCountdown(null);
       return;
     }
@@ -1009,11 +1009,11 @@ function TryOnStudioContent() {
                         trackingConfidence >= 55 ? "bg-emerald-400 animate-pulse" : "bg-amber-400"
                       }`}
                     />
-                    {trackingConfidence >= 55
+                    {trackingConfidence >= 72
                       ? mirrorMode === "auto-dress"
-                        ? `Body Locked (${trackingConfidence}%) · Hold Still for AI Dressing`
+                        ? `Body Locked (${trackingConfidence}%) · Hold Still & Face Light`
                         : `Body Locked (${trackingConfidence}%) · Size ${selectedSize}`
-                      : "Stand in frame so shoulders & waist are visible"}
+                      : "Face the light · Keep head, shoulders & waist cleanly in frame"}
                   </div>
 
                   <div className="px-2.5 py-1 rounded-full bg-black/70 text-emerald-300 text-[10px] font-bold uppercase tracking-wider backdrop-blur-md">
